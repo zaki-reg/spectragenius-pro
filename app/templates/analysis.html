@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+
+{% block title %}Analysis - SpectraGenius Pro{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2><i class="bi bi-graph-up"></i> Spectral Analysis</h2>
+        <p class="text-muted">Process and identify polymer spectra</p>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <!-- Configuration Panel -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="bi bi-sliders"></i> Analysis Settings</h5>
+            </div>
+            <div class="card-body">
+                <form id="analysisForm">
+                    <!-- File Selection -->
+                    <div class="mb-3">
+                        <label class="form-label">Select Spectrum File</label>
+                        <select class="form-select" id="spectrumFile" required>
+                            <option value="">Choose file...</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Database Selection -->
+                    <div class="mb-3">
+                        <label class="form-label">Reference Database</label>
+                        <select class="form-select" id="databaseName" required>
+                            <option value="">Choose database...</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Sample Name -->
+                    <div class="mb-3">
+                        <label class="form-label">Sample Name</label>
+                        <input type="text" class="form-control" id="sampleName" value="Unknown Sample">
+                    </div>
+                    
+                    <hr>
+                    
+                    <!-- Processing Options -->
+                    <h6>Processing Options</h6>
+                    
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="baselineCorrection" checked>
+                        <label class="form-check-label" for="baselineCorrection">
+                            Baseline Correction
+                        </label>
+                    </div>
+                    
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="smoothing" checked>
+                        <label class="form-check-label" for="smoothing">
+                            Savitzky-Golay Smoothing
+                        </label>
+                    </div>
+                    
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="removeSpikes">
+                        <label class="form-check-label" for="removeSpikes">
+                            Remove Spikes
+                        </label>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Normalization</label>
+                        <select class="form-select" id="normalization">
+                            <option value="minmax" selected>Min-Max</option>
+                            <option value="vector">Vector</option>
+                            <option value="area">Area</option>
+                            <option value="peak">Peak</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Derivative Order</label>
+                        <select class="form-select" id="derivativeOrder">
+                            <option value="0" selected>None (0)</option>
+                            <option value="1">First (1)</option>
+                            <option value="2">Second (2)</option>
+                        </select>
+                    </div>
+                    
+                    <hr>
+                    
+                    <!-- Matching Options -->
+                    <h6>Matching Options</h6>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Algorithm</label>
+                        <select class="form-select" id="matchingMethod">
+                            <option value="pearson" selected>Pearson Correlation</option>
+                            <option value="cosine">Cosine Similarity</option>
+                            <option value="euclidean">Euclidean Distance</option>
+                            <option value="sam">Spectral Angle Mapper</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Top Matches</label>
+                        <select class="form-select" id="topN">
+                            <option value="3">3</option>
+                            <option value="5" selected>5</option>
+                            <option value="10">10</option>
+                        </select>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-play-circle"></i> Run Analysis
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Results Panel -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="bi bi-bar-chart-line"></i> Results</h5>
+            </div>
+            <div class="card-body">
+                <div id="resultsArea">
+                    <p class="text-center text-muted py-5">
+                        <i class="bi bi-info-circle display-4"></i><br>
+                        Configure settings and run analysis to see results
+                    </p>
+                </div>
+                
+                <!-- Chart Container -->
+                <div id="chartContainer" style="display: none;">
+                    <canvas id="spectrumChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let spectrumChart = null;
+    
+    // Load files and databases
+    async function loadFilesAndDatabases() {
+        // Load uploaded files
+        try {
+            const filesResponse = await fetch('/api/upload/list');
+            const filesData = await filesResponse.json();
+            
+            const fileSelect = document.getElementById('spectrumFile');
+            filesData.files.forEach(file => {
+                const option = document.createElement('option');
+                option.value = file.file_path;
+                option.textContent = file.filename;
+                fileSelect.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to load files:', error);
+        }
+        
+        // Load databases
+        try {
+            const dbResponse = await fetch('/api/database/list');
+            const dbData = await dbResponse.json();
+            
+            const dbSelect = document.getElementById('databaseName');
+            dbData.databases.forEach(db => {
+                const option = document.createElement('option');
+                option.value = db.name;
+                option.textContent = `${db.name} (${db.spectra_count} spectra)`;
+                dbSelect.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to load databases:', error);
+        }
+    }
+    
+    // Handle form submission
+    document.getElementById('analysisForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const resultsArea = document.getElementById('resultsArea');
+        resultsArea.innerHTML = '<p class="text-center"><i class="bi bi-hourglass-split"></i> Analyzing...</p>';
+        
+        const params = {
+            baseline_correction: document.getElementById('baselineCorrection').checked,
+            smoothing: document.getElementById('smoothing').checked,
+            normalization: document.getElementById('normalization').value,
+            derivative_order: parseInt(document.getElementById('derivativeOrder').value),
+            remove_spikes: document.getElementById('removeSpikes').checked
+        };
+        
+        const requestData = {
+            file_path: document.getElementById('spectrumFile').value,
+            database_name: document.getElementById('databaseName').value,
+            params: params,
+            sample_name: document.getElementById('sampleName').value,
+            top_n: parseInt(document.getElementById('topN').value),
+            method: document.getElementById('matchingMethod').value
+        };
+        
+        try {
+            const response = await fetch('/api/analysis/identify', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(requestData)
+            });
+            
+            const result = await response.json();
+            displayResults(result);
+            
+        } catch (error) {
+            resultsArea.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-circle"></i> Analysis failed: ${error.message}
+                </div>
+            `;
+        }
+    });
+    
+    function displayResults(result) {
+        const resultsArea = document.getElementById('resultsArea');
+        
+        let html = `
+            <div class="alert alert-info">
+                <strong>Analysis ID:</strong> ${result.analysis_id}<br>
+                <strong>Sample:</strong> ${result.sample_name}<br>
+                <strong>Timestamp:</strong> ${new Date(result.timestamp).toLocaleString()}
+            </div>
+            
+            <h5>Top Matches</h5>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Polymer</th>
+                            <th>Match Score</th>
+                            <th>Confidence</th>
+                            <th>Library ID</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+        
+        result.matches.forEach(match => {
+            const badgeClass = `badge-${match.confidence.toLowerCase().replace(' ', '-')}`;
+            html += `
+                <tr>
+                    <td>${match.rank}</td>
+                    <td><strong>${match.polymer}</strong></td>
+                    <td>${match.match_score.toFixed(2)}%</td>
+                    <td><span class="badge ${badgeClass}">${match.confidence}</span></td>
+                    <td>${match.library_id}</td>
+                </tr>
+            `;
+        });
+        
+        html += `
+                    </tbody>
+                </table>
+            </div>
+        `;
+        
+        resultsArea.innerHTML = html;
+        
+        // Display spectrum chart
+        if (result.spectrum_data) {
+            displaySpectrumChart(result.spectrum_data);
+        }
+    }
+    
+    function displaySpectrumChart(data) {
+        const chartContainer = document.getElementById('chartContainer');
+        chartContainer.style.display = 'block';
+        
+        const ctx = document.getElementById('spectrumChart').getContext('2d');
+        
+        if (spectrumChart) {
+            spectrumChart.destroy();
+        }
+        
+        spectrumChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: data.wavenumbers,
+                datasets: [{
+                    label: 'Processed Spectrum',
+                    data: data.intensities,
+                    borderColor: 'rgb(13, 110, 253)',
+                    backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                    borderWidth: 2,
+                    pointRadius: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        labels: { color: '#e9ecef' }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Wavenumber (cm⁻¹)', color: '#e9ecef' },
+                        ticks: { color: '#e9ecef' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                    },
+                    y: {
+                        title: { display: true, text: 'Intensity', color: '#e9ecef' },
+                        ticks: { color: '#e9ecef' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Load data on page load
+    document.addEventListener('DOMContentLoaded', loadFilesAndDatabases);
+</script>
+{% endblock %}

@@ -1,0 +1,31 @@
+
+# NIST WebBook Database Access
+
+## Overview
+The NIST Chemistry WebBook provides access to 16,000+ IR spectra.
+
+## Access Methods:
+
+### 1. Web Interface
+Visit: https://webbook.nist.gov/chemistry/
+- Search by chemical name or CAS number
+- Download individual spectra in JCAMP-DX format
+
+### 2. API Access (Limited)
+- Programmatic access available for some data
+- Requires proper attribution
+
+### 3. Bulk Download
+- Contact NIST for bulk data licensing
+- Email: data@nist.gov
+
+## Integration with SpectraGenius Pro:
+
+1. Download JCAMP-DX files from NIST
+2. Place in: databases/nist/
+3. Run: python scripts/import_jcamp.py
+
+## Citation:
+NIST Chemistry WebBook, NIST Standard Reference Database Number 69,
+Eds. P.J. Linstrom and W.G. Mallard, National Institute of Standards 
+and Technology, Gaithersburg MD, 20899, https://doi.org/10.18434/T4D303

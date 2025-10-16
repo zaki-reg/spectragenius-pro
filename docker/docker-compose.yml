@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # Backend API
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: development
+    container_name: spectragenius-web
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../app:/app/app
+      - ../databases:/app/databases
+      - ../results:/app/results
+      - ../tests:/app/tests
+      - uploads:/app/app/static/uploads
+    environment:
+      - APP_NAME=SpectraGenius Pro
+      - APP_VERSION=2.0.0
+      - DEBUG=True
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DATABASE_DIR=/app/databases
+      - UPLOAD_DIR=/app/app/static/uploads
+      - RESULTS_DIR=/app/results
+    restart: unless-stopped
+    networks:
+      - spectragenius-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Frontend React App
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: spectragenius-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - web
+    restart: unless-stopped
+    networks:
+      - spectragenius-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Redis (optional - for caching and session storage)
+  redis:
+    image: redis:7-alpine
+    container_name: spectragenius-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - spectragenius-network
+    command: redis-server --appendonly yes
+
+volumes:
+  uploads:
+    driver: local
+  redis-data:
+    driver: local
+
+networks:
+  spectragenius-network:
+    driver: bridge
